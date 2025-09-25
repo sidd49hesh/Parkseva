@@ -1,0 +1,22 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(netstat:*)",
+      "Bash(findstr:*)",
+      "Bash(curl:*)",
+      "Bash(npm run dev:*)",
+      "Bash(tasklist)",
+      "Bash(npm start)",
+      "Bash(node:*)",
+      "Bash(taskkill:*)",
+      "Bash(npm install:*)",
+      "Bash(set PORT=3002)",
+      "Bash(npm run build:*)",
+      "Bash(set PORT=5000)",
+      "Bash(cmd /c:*)",
+      "Bash(set PORT=3005)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}
