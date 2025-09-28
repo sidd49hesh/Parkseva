@@ -1,10 +1,11 @@
 // src/pages/MyBookingsPage.js
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { bookingAPI } from '../services/api';
 import CancellationDialog from '../components/CancellationDialog';
-import PhonePePayment from '../components/PhonePePayment';
 
 function MyBookingsPage() {
+  const navigate = useNavigate();
   const [bookings, setBookings] = useState([]);
   const [filteredBookings, setFilteredBookings] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -26,10 +27,6 @@ function MyBookingsPage() {
     booking: null
   });
 
-  const [paymentDialog, setPaymentDialog] = useState({
-    isOpen: false,
-    booking: null
-  });
 
   useEffect(() => {
     loadBookings();
@@ -155,10 +152,46 @@ function MyBookingsPage() {
   };
 
   const canCancelBooking = (booking) => {
-    const now = new Date();
-    const startDate = new Date(booking.startDate);
-    const hoursDiff = (startDate - now) / (1000 * 60 * 60);
-    return ['pending', 'confirmed'].includes(booking.status) && hoursDiff > 1;
+    try {
+      // Check basic conditions first
+      if (!booking || !booking.startDate || !booking.status) {
+        console.log('❌ Missing booking data:', booking);
+        return false;
+      }
+
+      // Check if status allows cancellation
+      const allowedStatuses = ['pending', 'confirmed'];
+      if (!allowedStatuses.includes(booking.status)) {
+        console.log('❌ Status not allowed for cancellation:', booking.status);
+        return false;
+      }
+
+      // Check time constraints
+      const now = new Date();
+      const startDate = new Date(booking.startDate);
+
+      if (isNaN(startDate.getTime())) {
+        console.log('❌ Invalid start date:', booking.startDate);
+        return false;
+      }
+
+      const hoursDiff = (startDate - now) / (1000 * 60 * 60);
+      const canCancelByTime = hoursDiff > 1;
+
+      console.log('🔍 Cancel check:', {
+        bookingId: booking.bookingId,
+        status: booking.status,
+        startDate: startDate.toISOString(),
+        hoursDiff: hoursDiff.toFixed(2),
+        canCancelByTime,
+        canCancel: canCancelByTime
+      });
+
+      return canCancelByTime;
+    } catch (error) {
+      console.error('❌ Error in canCancelBooking:', error, booking);
+      return false;
+    }
   };
 
   const handleCancelBooking = (booking) => {
@@ -226,74 +259,6 @@ function MyBookingsPage() {
     setCancellationDialog({ isOpen: false, booking: null });
   };
 
-  const handlePayNow = async (booking) => {
-    console.log('🔘 Pay Now button clicked for booking:', booking.bookingId);
-    console.log('🔘 Button is working! About to open payment dialog...');
-
-    try {
-      console.log('📡 Fetching latest booking data...');
-      // Fetch the latest booking data with full population to ensure we have payment details
-      const response = await bookingAPI.getBookingById(booking._id);
-      const fullBookingData = response.data.booking;
-
-      console.log('✅ Got booking data:', fullBookingData.bookingId);
-      console.log('🏢 Parking spot:', fullBookingData.parkingSpot?.title);
-      console.log('💳 Payment details exist:', !!fullBookingData.parkingSpot?.paymentDetails);
-
-      if (fullBookingData.parkingSpot?.paymentDetails) {
-        console.log('📋 Payment Details:', fullBookingData.parkingSpot.paymentDetails);
-      }
-
-      setPaymentDialog({
-        isOpen: true,
-        booking: fullBookingData
-      });
-
-      console.log('✅ Payment dialog opened with API data');
-    } catch (error) {
-      console.error('❌ Error fetching booking details:', error);
-      console.log('🔄 Falling back to original booking data');
-
-      // Fallback to original booking data
-      setPaymentDialog({
-        isOpen: true,
-        booking: booking
-      });
-    }
-  };
-
-  const handlePaymentSuccess = (data) => {
-    console.log('✅ Payment successful:', data);
-
-    // Close payment dialog
-    setPaymentDialog({ isOpen: false, booking: null });
-
-    // Show success message
-    alert(`Payment successful! Booking ${data.booking?.bookingId || ''} is now confirmed.`);
-
-    // Reload bookings to get updated status
-    loadBookings();
-  };
-
-  const handlePaymentCancel = () => {
-    console.log('ℹ️ Payment cancelled by user');
-    setPaymentDialog({ isOpen: false, booking: null });
-  };
-
-  const handlePaymentFailure = (error) => {
-    console.error('❌ Payment failed:', error);
-
-    // Close payment dialog
-    setPaymentDialog({ isOpen: false, booking: null });
-
-    // Show error message
-    alert(`Payment failed: ${error.error || 'Unknown error'}. Please try again.`);
-  };
-
-  const needsPayment = (booking) => {
-    return booking.status === 'pending' &&
-           booking.payment?.status !== 'paid';
-  };
 
   const containerStyle = {
     minHeight: '100vh',
@@ -527,20 +492,6 @@ function MyBookingsPage() {
                           UPCOMING
                         </div>
                       )}
-                      {needsPayment(booking) && (
-                        <div style={{
-                          display: 'block',
-                          background: '#fff3cd',
-                          color: '#856404',
-                          padding: '4px 8px',
-                          borderRadius: '12px',
-                          fontSize: '11px',
-                          fontWeight: '600',
-                          marginTop: '4px'
-                        }}>
-                          💳 PAYMENT PENDING
-                        </div>
-                      )}
                     </div>
                   </div>
 
@@ -609,6 +560,7 @@ function MyBookingsPage() {
                   {/* Actions */}
                   <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', marginTop: '20px', paddingTop: '20px', borderTop: '1px solid #e9ecef' }}>
                     <button
+                      onClick={() => navigate(`/booking/${booking._id}`)}
                       style={{
                         background: 'transparent',
                         color: '#007bff',
@@ -620,33 +572,9 @@ function MyBookingsPage() {
                         fontSize: '14px'
                       }}
                     >
-                      View Details
+                      🗺️ View Details & Map
                     </button>
 
-                    {needsPayment(booking) && (
-                      <button
-                        onClick={() => {
-                          console.log('🔘 Button clicked - starting handlePayNow');
-                          handlePayNow(booking);
-                        }}
-                        style={{
-                          background: 'linear-gradient(135deg, #28a745 0%, #20c997 100%)',
-                          color: 'white',
-                          border: 'none',
-                          padding: '8px 16px',
-                          borderRadius: '6px',
-                          cursor: 'pointer',
-                          fontWeight: '600',
-                          fontSize: '14px',
-                          boxShadow: '0 2px 8px rgba(40, 167, 69, 0.3)',
-                          position: 'relative',
-                          zIndex: 10,
-                          pointerEvents: 'auto'
-                        }}
-                      >
-                        💳 Pay Now ₹{booking.pricing.totalAmount}
-                      </button>
-                    )}
 
                     {canCancelBooking(booking) && (
                       <button
@@ -827,35 +755,6 @@ function MyBookingsPage() {
           userRole="user"
         />
 
-        {/* Payment Dialog */}
-        {paymentDialog.isOpen && paymentDialog.booking && (
-          <div style={{
-            position: 'fixed',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: 'rgba(0, 0, 0, 0.7)',
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'center',
-            zIndex: 1000
-          }}>
-            <PhonePePayment
-              booking={{
-                id: paymentDialog.booking._id,
-                bookingId: paymentDialog.booking.bookingId,
-                startDate: paymentDialog.booking.startDate,
-                endDate: paymentDialog.booking.endDate,
-                pricing: paymentDialog.booking.pricing
-              }}
-              parkingSpot={paymentDialog.booking.parkingSpot}
-              onSuccess={handlePaymentSuccess}
-              onCancel={handlePaymentCancel}
-              onFailure={handlePaymentFailure}
-            />
-          </div>
-        )}
       </div>
     </div>
   );

@@ -2,6 +2,8 @@
 import React, { useState, useEffect } from 'react';
 import { parkingAPI } from '../services/api';
 import BookingForm from '../components/BookingForm';
+import ParkingSpotMap from '../components/ParkingSpotMap';
+import { getCurrentLocation, calculateDistance } from '../utils/googleMaps';
 
 function SearchPage() {
   const [searchParams, setSearchParams] = useState({
@@ -10,7 +12,10 @@ function SearchPage() {
     priceMin: '',
     type: 'all',
     features: [],
-    sortBy: 'price-low'
+    sortBy: 'price-low',
+    lat: '',
+    lng: '',
+    radius: '10' // km
   });
   
   const [parkingSpots, setParkingSpots] = useState([]);
@@ -23,6 +28,10 @@ function SearchPage() {
   const [showFilters, setShowFilters] = useState(false);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [detailsSpot, setDetailsSpot] = useState(null);
+  const [viewMode, setViewMode] = useState('list'); // 'list' or 'map'
+  const [userLocation, setUserLocation] = useState(null);
+  const [selectedSpotId, setSelectedSpotId] = useState(null);
+  const [gettingLocation, setGettingLocation] = useState(false);
 
   const availableFeatures = [
     'CCTV Surveillance', 'Security Guard', 'Well Lit Area', 
@@ -126,7 +135,21 @@ function SearchPage() {
         filtered.sort((a, b) => b.rating.average - a.rating.average);
         break;
       case 'distance':
-        // Would require user location - placeholder sort
+        if (userLocation) {
+          filtered.sort((a, b) => {
+            const distanceA = calculateDistance(
+              userLocation.latitude, userLocation.longitude,
+              a.location?.coordinates?.latitude || 0,
+              a.location?.coordinates?.longitude || 0
+            );
+            const distanceB = calculateDistance(
+              userLocation.latitude, userLocation.longitude,
+              b.location?.coordinates?.latitude || 0,
+              b.location?.coordinates?.longitude || 0
+            );
+            return distanceA - distanceB;
+          });
+        }
         break;
       default:
         break;
@@ -200,8 +223,52 @@ function SearchPage() {
       priceMin: '',
       type: 'all',
       features: [],
-      sortBy: 'price-low'
+      sortBy: 'price-low',
+      lat: '',
+      lng: '',
+      radius: '10'
     });
+  };
+
+  const handleGetCurrentLocation = async () => {
+    try {
+      setGettingLocation(true);
+      const location = await getCurrentLocation();
+      setUserLocation(location);
+      setSearchParams(prev => ({
+        ...prev,
+        lat: location.latitude.toString(),
+        lng: location.longitude.toString(),
+        sortBy: 'distance'
+      }));
+    } catch (error) {
+      console.error('Error getting location:', error);
+      alert('Unable to get your location. Please ensure location permissions are enabled.');
+    } finally {
+      setGettingLocation(false);
+    }
+  };
+
+  const handleSpotSelect = (spot) => {
+    setSelectedSpotId(spot._id);
+    setDetailsSpot(spot);
+    setShowDetailsModal(true);
+  };
+
+  const searchNearLocation = async () => {
+    if (!searchParams.lat || !searchParams.lng) {
+      alert('Please enable location first');
+      return;
+    }
+
+    const params = {
+      lat: searchParams.lat,
+      lng: searchParams.lng,
+      radius: searchParams.radius,
+      ...searchParams
+    };
+
+    await loadParkingSpots(params);
   };
 
   return (
@@ -279,6 +346,58 @@ function SearchPage() {
             >
               {showFilters ? 'Hide Filters' : 'Show Filters'}
             </button>
+
+            <button
+              onClick={handleGetCurrentLocation}
+              disabled={gettingLocation}
+              style={{
+                background: userLocation ? '#16a34a' : '#6b7280',
+                color: 'white',
+                border: 'none',
+                padding: '15px 25px',
+                borderRadius: '10px',
+                cursor: gettingLocation ? 'not-allowed' : 'pointer',
+                fontWeight: '600',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px'
+              }}
+            >
+              {gettingLocation ? '📍 Getting...' : userLocation ? '📍 Located' : '📍 Get Location'}
+            </button>
+
+            <div style={{ display: 'flex', background: '#e9ecef', borderRadius: '10px', padding: '3px' }}>
+              <button
+                onClick={() => setViewMode('list')}
+                style={{
+                  background: viewMode === 'list' ? 'white' : 'transparent',
+                  color: viewMode === 'list' ? '#2c5aa0' : '#6b7280',
+                  border: 'none',
+                  padding: '12px 20px',
+                  borderRadius: '7px',
+                  cursor: 'pointer',
+                  fontWeight: '600',
+                  transition: 'all 0.2s'
+                }}
+              >
+                📋 List
+              </button>
+              <button
+                onClick={() => setViewMode('map')}
+                style={{
+                  background: viewMode === 'map' ? 'white' : 'transparent',
+                  color: viewMode === 'map' ? '#2c5aa0' : '#6b7280',
+                  border: 'none',
+                  padding: '12px 20px',
+                  borderRadius: '7px',
+                  cursor: 'pointer',
+                  fontWeight: '600',
+                  transition: 'all 0.2s'
+                }}
+              >
+                🗺️ Map
+              </button>
+            </div>
           </div>
 
           {/* Advanced Filters */}
@@ -400,13 +519,15 @@ function SearchPage() {
           )}
         </div>
 
-        {/* Results Grid */}
-        <div style={{ 
-          display: 'grid', 
-          gridTemplateColumns: 'repeat(auto-fill, minmax(380px, 1fr))', 
-          gap: '25px'
-        }}>
-          {filteredSpots.map((spot) => (
+        {/* Results Section */}
+        {viewMode === 'list' ? (
+          /* List View */
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(380px, 1fr))',
+            gap: '25px'
+          }}>
+            {filteredSpots.map((spot) => (
             <div key={spot._id} style={{
               background: 'white',
               borderRadius: '15px',
@@ -595,7 +716,38 @@ function SearchPage() {
               </div>
             </div>
           ))}
-        </div>
+          </div>
+        ) : (
+          /* Map View */
+          <div style={{
+            background: 'white',
+            borderRadius: '15px',
+            padding: '20px',
+            boxShadow: '0 4px 20px rgba(0,0,0,0.1)'
+          }}>
+            <div style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: '20px'
+            }}>
+              <h2 style={{ margin: 0, color: '#2c3e50', fontSize: '24px', fontWeight: '700' }}>
+                Parking Spots Map
+              </h2>
+              <div style={{ color: '#6b7280', fontSize: '14px' }}>
+                Showing {filteredSpots.length} spot{filteredSpots.length !== 1 ? 's' : ''}
+              </div>
+            </div>
+            <ParkingSpotMap
+              spots={filteredSpots}
+              onSpotSelect={handleSpotSelect}
+              selectedSpotId={selectedSpotId}
+              userLocation={userLocation}
+              height="600px"
+              showUserLocation={true}
+            />
+          </div>
+        )}
 
         {/* No Results */}
         {filteredSpots.length === 0 && !loading && (
@@ -650,9 +802,9 @@ function SearchPage() {
           <div style={{ fontSize: '14px', marginBottom: '15px' }}>
             <div><strong>Booking ID:</strong> {bookingSuccess.bookingId}</div>
             <div><strong>Total Amount:</strong> ₹{bookingSuccess.pricing.totalAmount}</div>
-            <div><strong>Status:</strong> Pending Owner Confirmation</div>
+            <div><strong>Status:</strong> Confirmed</div>
             <div style={{ marginTop: '8px', color: '#155724', fontSize: '13px' }}>
-              Your booking request has been sent to the parking owner for approval.
+              Your parking spot is confirmed and ready for use!
             </div>
           </div>
           <button

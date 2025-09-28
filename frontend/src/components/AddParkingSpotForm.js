@@ -1,6 +1,7 @@
 // src/components/AddParkingSpotForm.js
 import React, { useState, useCallback } from 'react';
 import { parkingAPI } from '../services/api';
+import GoogleMapsPicker from './GoogleMapsPicker';
 
 const AddParkingSpotForm = ({ onClose, onSuccess }) => {
   const [loading, setLoading] = useState(false);
@@ -29,14 +30,9 @@ const AddParkingSpotForm = ({ onClose, onSuccess }) => {
     availableTill: '23:59',
     availableDays: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'],
 
-    // PhonePe Payment Details
-    phonepeNumber: '',
-    upiId: '',
-    preferredPaymentMethod: 'phonepe'
   });
 
   const [selectedImages, setSelectedImages] = useState([]);
-  const [qrCodeImage, setQrCodeImage] = useState(null);
 
   const inputStyle = {
     width: '100%',
@@ -85,6 +81,23 @@ const AddParkingSpotForm = ({ onClose, onSuccess }) => {
 
   const removeImage = useCallback((index) => {
     setSelectedImages(prev => prev.filter((_, i) => i !== index));
+  }, []);
+
+  const handleLocationSelect = useCallback((locationData) => {
+    if (locationData) {
+      setFormData(prev => ({
+        ...prev,
+        latitude: locationData.latitude.toString(),
+        longitude: locationData.longitude.toString(),
+        address: locationData.address || prev.address
+      }));
+    } else {
+      setFormData(prev => ({
+        ...prev,
+        latitude: '',
+        longitude: '',
+      }));
+    }
   }, []);
 
   const handleSubmit = async (e) => {
@@ -333,26 +346,32 @@ const AddParkingSpotForm = ({ onClose, onSuccess }) => {
                 style={inputStyle}
               />
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px', marginTop: '15px' }}>
-              <input
-                type="number"
-                name="latitude"
-                placeholder="Latitude (for GPS)"
-                value={formData.latitude}
-                onChange={handleInputChange}
-                step="any"
-                style={inputStyle}
-              />
-              <input
-                type="number"
-                name="longitude"
-                placeholder="Longitude (for GPS)"
-                value={formData.longitude}
-                onChange={handleInputChange}
-                step="any"
-                style={inputStyle}
+            {/* Interactive Google Maps Location Picker */}
+            <div style={{ marginTop: '20px' }}>
+              <GoogleMapsPicker
+                initialLocation={
+                  formData.latitude && formData.longitude
+                    ? { latitude: parseFloat(formData.latitude), longitude: parseFloat(formData.longitude) }
+                    : null
+                }
+                onLocationSelect={handleLocationSelect}
+                height="400px"
+                showSearchBox={true}
               />
             </div>
+
+            {/* Display Selected Coordinates */}
+            {formData.latitude && formData.longitude && (
+              <div style={{
+                marginTop: '15px',
+                padding: '12px',
+                backgroundColor: '#f8f9fa',
+                borderRadius: '8px',
+                fontSize: '14px'
+              }}>
+                <strong>Selected Location:</strong> {formData.latitude}, {formData.longitude}
+              </div>
+            )}
           </div>
 
           {/* Parking Details */}
@@ -543,171 +562,6 @@ const AddParkingSpotForm = ({ onClose, onSuccess }) => {
             />
           </div>
 
-          {/* Payment Details */}
-          <div>
-            <h3 style={{ color: '#34495e', marginBottom: '15px', fontSize: '18px' }}>💳 Payment Information</h3>
-            <div style={{
-              background: '#f8f9fa',
-              padding: '20px',
-              borderRadius: '12px',
-              border: '2px solid #e9ecef'
-            }}>
-              <p style={{
-                color: '#6c757d',
-                marginBottom: '20px',
-                fontSize: '14px',
-                lineHeight: '1.5'
-              }}>
-                Add your PhonePe/UPI details so customers can pay you directly. Platform charges 15% commission on successful bookings.
-              </p>
-
-              {/* Payment Method Selection */}
-              <div style={{ marginBottom: '20px' }}>
-                <label style={{
-                  display: 'block',
-                  marginBottom: '8px',
-                  fontWeight: '600',
-                  color: '#495057'
-                }}>
-                  Preferred Payment Method
-                </label>
-                <select
-                  name="preferredPaymentMethod"
-                  value={formData.preferredPaymentMethod}
-                  onChange={handleInputChange}
-                  style={inputStyle}
-                >
-                  <option value="phonepe">📱 PhonePe Number</option>
-                  <option value="upi">💳 UPI ID</option>
-                  <option value="qr_code">📷 QR Code</option>
-                </select>
-              </div>
-
-              {/* PhonePe Number */}
-              {(formData.preferredPaymentMethod === 'phonepe' || formData.preferredPaymentMethod === 'qr_code') && (
-                <div style={{ marginBottom: '15px' }}>
-                  <label style={{
-                    display: 'block',
-                    marginBottom: '8px',
-                    fontWeight: '600',
-                    color: '#495057'
-                  }}>
-                    PhonePe Mobile Number
-                  </label>
-                  <input
-                    type="tel"
-                    name="phonepeNumber"
-                    placeholder="Enter PhonePe registered mobile number"
-                    value={formData.phonepeNumber}
-                    onChange={handleInputChange}
-                    pattern="[6-9][0-9]{9}"
-                    style={inputStyle}
-                  />
-                  <small style={{ color: '#6c757d', fontSize: '12px' }}>
-                    Enter the mobile number registered with PhonePe
-                  </small>
-                </div>
-              )}
-
-              {/* UPI ID */}
-              {(formData.preferredPaymentMethod === 'upi' || formData.preferredPaymentMethod === 'qr_code') && (
-                <div style={{ marginBottom: '15px' }}>
-                  <label style={{
-                    display: 'block',
-                    marginBottom: '8px',
-                    fontWeight: '600',
-                    color: '#495057'
-                  }}>
-                    UPI ID
-                  </label>
-                  <input
-                    type="text"
-                    name="upiId"
-                    placeholder="yourname@paytm or yourname@phonepe"
-                    value={formData.upiId}
-                    onChange={handleInputChange}
-                    style={inputStyle}
-                  />
-                  <small style={{ color: '#6c757d', fontSize: '12px' }}>
-                    Enter your UPI ID (e.g., yourname@paytm, yourname@phonepe)
-                  </small>
-                </div>
-              )}
-
-              {/* QR Code Upload */}
-              {formData.preferredPaymentMethod === 'qr_code' && (
-                <div style={{ marginBottom: '15px' }}>
-                  <label style={{
-                    display: 'block',
-                    marginBottom: '8px',
-                    fontWeight: '600',
-                    color: '#495057'
-                  }}>
-                    Payment QR Code
-                  </label>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => {
-                      const file = e.target.files[0];
-                      if (file) {
-                        const reader = new FileReader();
-                        reader.onload = (e) => {
-                          setQrCodeImage({
-                            file: file,
-                            preview: e.target.result
-                          });
-                        };
-                        reader.readAsDataURL(file);
-                      }
-                    }}
-                    style={{
-                      ...inputStyle,
-                      padding: '10px',
-                      cursor: 'pointer'
-                    }}
-                  />
-                  <small style={{ color: '#6c757d', fontSize: '12px' }}>
-                    Upload your PhonePe/UPI payment QR code image
-                  </small>
-
-                  {qrCodeImage && (
-                    <div style={{ marginTop: '10px', textAlign: 'center' }}>
-                      <img
-                        src={qrCodeImage.preview}
-                        alt="QR Code Preview"
-                        style={{
-                          maxWidth: '200px',
-                          maxHeight: '200px',
-                          border: '2px solid #28a745',
-                          borderRadius: '8px'
-                        }}
-                      />
-                      <p style={{ color: '#28a745', fontSize: '12px', marginTop: '5px' }}>
-                        ✅ QR Code uploaded successfully
-                      </p>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <div style={{
-                background: '#fff3cd',
-                border: '1px solid #ffeaa7',
-                borderRadius: '8px',
-                padding: '15px',
-                marginTop: '15px'
-              }}>
-                <div style={{ fontSize: '14px', color: '#856404', lineHeight: '1.5' }}>
-                  <strong>💡 How it works:</strong><br/>
-                  • Customers pay you directly via PhonePe/UPI<br/>
-                  • Platform charges 15% commission on confirmed bookings<br/>
-                  • You receive 85% of the booking amount<br/>
-                  • Commission is collected separately
-                </div>
-              </div>
-            </div>
-          </div>
 
           {/* Submit Buttons */}
           <div style={{ display: 'flex', gap: '15px', justifyContent: 'flex-end', marginTop: '20px' }}>

@@ -95,26 +95,6 @@ export const bookingAPI = {
     }),
 };
 
-// Payment API calls
-export const paymentAPI = {
-  createOrder: (bookingId) => api.post('/api/payments/create-order', { bookingId }),
-  verifyPayment: (paymentData) => api.post('/api/payments/verify', paymentData),
-  handleFailure: (failureData) => api.post('/api/payments/failure', failureData),
-  getPayment: (id) => api.get(`/api/payments/${id}`),
-  getPaymentHistory: (params) => api.get('/api/payments/my/history', { params }),
-  getPaymentMethods: (params) => api.get('/api/payments/methods', { params }),
-  submitScreenshot: (screenshotData) => api.post('/api/payments/screenshot', screenshotData),
-  approveScreenshot: (paymentId) => api.put(`/api/payments/screenshot/${paymentId}/approve`),
-};
-
-// Owner Payment API calls
-export const ownerPaymentAPI = {
-  getPaymentSettings: () => api.get('/api/owner/payments'),
-  updatePaymentSettings: (spotId, formData) => api.put(`/api/owner/payments/${spotId}`, formData, {
-    headers: { 'Content-Type': 'multipart/form-data' }
-  }),
-  deleteQRCode: (spotId) => api.delete(`/api/owner/payments/${spotId}/qr-code`),
-};
 
 // Utility functions
 export const setAuthToken = (token) => {

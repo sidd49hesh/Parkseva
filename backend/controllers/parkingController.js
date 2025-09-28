@@ -51,19 +51,60 @@ const createParkingSpot = async (req, res) => {
     }
 
     // Create parking spot with enhanced data structure
+    // Validate required fields before processing
+    if (!title || !description) {
+      return res.status(400).json({
+        success: false,
+        message: 'Title and description are required'
+      });
+    }
+
+    if (!location?.address || !location?.city || !location?.pincode) {
+      return res.status(400).json({
+        success: false,
+        message: 'Complete location details (address, city, pincode) are required'
+      });
+    }
+
+    // Validate pincode format (6 digits)
+    if (!/^\d{6}$/.test(location.pincode)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a valid 6-digit pincode'
+      });
+    }
+
+    // Validate coordinates
+    if (!location?.coordinates?.latitude || !location?.coordinates?.longitude) {
+      return res.status(400).json({
+        success: false,
+        message: 'Location coordinates are required'
+      });
+    }
+
+    const lat = parseFloat(location.coordinates.latitude);
+    const lng = parseFloat(location.coordinates.longitude);
+
+    if (isNaN(lat) || isNaN(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide valid latitude and longitude coordinates'
+      });
+    }
+
     // Create simplified parking spot data
     const parkingSpotData = {
       title,
       description,
       owner: req.user.id,
       location: {
-        address: location?.address || '',
-        city: location?.city || '',
-        state: location?.state || 'Maharashtra',
-        pincode: location?.pincode || '',
+        address: location.address,
+        city: location.city,
+        state: location.state || 'Maharashtra',
+        pincode: location.pincode,
         coordinates: {
-          latitude: location?.coordinates?.latitude ? parseFloat(location.coordinates.latitude) : 0,
-          longitude: location?.coordinates?.longitude ? parseFloat(location.coordinates.longitude) : 0
+          latitude: lat,
+          longitude: lng
         }
       },
       spotDetails: {
@@ -75,7 +116,7 @@ const createParkingSpot = async (req, res) => {
       },
       pricing: {
         hourly: pricing?.hourly ? parseFloat(pricing.hourly) : 10,
-        daily: pricing?.daily ? parseFloat(pricing.daily) : 100,
+        daily: pricing?.daily ? parseFloat(pricing.daily) : pricing?.hourly ? parseFloat(pricing.hourly) * 8 : 100,
         weekly: pricing?.weekly ? parseFloat(pricing.weekly) : undefined,
         monthly: pricing?.monthly ? parseFloat(pricing.monthly) : undefined
       },
@@ -124,16 +165,38 @@ const createParkingSpot = async (req, res) => {
 
   } catch (error) {
     console.error('Create parking spot error:', error);
-    
+
     // If there was an error and images were uploaded, delete them
     if (req.files && req.files.length > 0) {
       const publicIds = req.files.map(file => file.filename);
-      await deleteMultipleImages(publicIds);
+      try {
+        await deleteMultipleImages(publicIds);
+      } catch (deleteError) {
+        console.error('Error deleting uploaded images:', deleteError);
+      }
     }
-    
+
+    // Handle different types of errors
+    if (error.name === 'ValidationError') {
+      const errors = Object.values(error.errors).map(err => err.message);
+      return res.status(400).json({
+        success: false,
+        message: 'Validation failed',
+        errors: errors
+      });
+    }
+
+    if (error.name === 'MongoServerError' && error.code === 11000) {
+      return res.status(400).json({
+        success: false,
+        message: 'A parking spot with this information already exists'
+      });
+    }
+
     res.status(500).json({
       success: false,
-      message: 'Server error while creating parking spot'
+      message: 'Server error while creating parking spot',
+      error: process.env.NODE_ENV === 'development' ? error.message : undefined
     });
   }
 };

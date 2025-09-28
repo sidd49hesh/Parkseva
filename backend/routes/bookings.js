@@ -2,7 +2,6 @@ const express = require('express');
 const { protect, isAdmin } = require('../middleware/auth');
 const Booking = require('../models/Booking');
 const ParkingSpot = require('../models/ParkingSpot');
-const AdminCommission = require('../models/AdminCommission');
 const {
   sendCancellationNotification,
   sendOwnerCancellationNotification,
@@ -204,7 +203,6 @@ router.post('/', protect, async (req, res) => {
       vehicleMake,
       vehicleModel,
       vehicleColor,
-      paymentMethod = 'cash',
       specialInstructions
     } = req.body;
 
@@ -375,16 +373,8 @@ router.post('/', protect, async (req, res) => {
         totalAmount,
         pricePerHour: parkingSpot.pricing.hourly
       },
-      payment: {
-        method: paymentMethod,
-        status: 'pending',
-        transactionId: '',
-        paidAt: null,
-        razorpayOrderId: '',
-        razorpayPaymentId: ''
-      },
       specialInstructions: specialInstructions?.trim() || '',
-      status: 'pending' // Start with pending status
+      status: 'confirmed' // Auto-confirm bookings since no payment gateway
     });
 
     console.log('Saving booking to database...');
@@ -657,8 +647,6 @@ router.put('/:id/status', protect, async (req, res) => {
           booking.checkout = {
             time: new Date()
           };
-          booking.payment.status = 'paid';
-          booking.payment.paidAt = new Date();
           break;
       }
 
@@ -747,7 +735,7 @@ router.get('/my', protect, async (req, res) => {
     const skip = (parseInt(page) - 1) * parseInt(limit);
 
     const bookings = await Booking.find(query)
-      .populate('parkingSpot', 'title location pricing paymentDetails images')
+      .populate('parkingSpot', 'title location pricing images')
       .populate('owner', 'name phone')
       .sort({ startDate: -1 })
       .skip(skip)
@@ -792,27 +780,41 @@ router.get('/:id', protect, async (req, res) => {
   try {
     const { id } = req.params;
 
+    console.log('🔍 Fetching booking with ID:', id);
+    console.log('👤 Requested by user:', req.user.id, req.user.name);
+
     const booking = await Booking.findById(id)
       .populate('user', 'name email phone')
-      .populate('parkingSpot', 'title description location contact images paymentDetails')
-      .populate('owner', 'name email phone');
+      .populate('parkingSpot', 'title description location contact images instructions amenities')
+      .populate('owner', 'name email phone avatar ownerDetails');
 
     if (!booking) {
+      console.log('❌ Booking not found with ID:', id);
       return res.status(404).json({
         success: false,
         message: 'Booking not found'
       });
     }
 
+    console.log('✅ Booking found:', booking.bookingId);
+    console.log('👤 Booking user:', booking.user._id.toString());
+    console.log('🏠 Spot owner:', booking.owner._id.toString());
+    console.log('🔐 Requesting user:', req.user.id);
+
     // Check if user has permission to view this booking
-    if (booking.user._id.toString() !== req.user.id && 
-        booking.owner._id.toString() !== req.user.id && 
+    if (booking.user._id.toString() !== req.user.id &&
+        booking.owner._id.toString() !== req.user.id &&
         req.user.role !== 'admin') {
+      console.log('❌ Access denied for user:', req.user.id);
       return res.status(403).json({
         success: false,
         message: 'Access denied. You can only view your own bookings.'
       });
     }
+
+    console.log('✅ Access granted - returning booking data');
+    console.log('🏠 Parking spot populated:', !!booking.parkingSpot);
+    console.log('📸 Images count:', booking.parkingSpot?.images?.length || 0);
 
     res.status(200).json({
       success: true,
@@ -829,10 +831,16 @@ router.get('/:id', protect, async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Get booking error:', error);
+    console.error('❌ Get booking error:', error);
+    console.error('Error details:', {
+      name: error.name,
+      message: error.message,
+      stack: error.stack
+    });
     res.status(500).json({
       success: false,
-      message: 'Server error while fetching booking'
+      message: 'Server error while fetching booking',
+      error: process.env.NODE_ENV === 'development' ? error.message : undefined
     });
   }
 });
@@ -1067,8 +1075,6 @@ router.put('/bulk-update', protect, async (req, res) => {
           booking.confirmedAt = new Date();
         } else if (targetStatus === 'completed') {
           booking.checkout = { time: new Date() };
-          booking.payment.status = 'paid';
-          booking.payment.paidAt = new Date();
         } else if (targetStatus === 'cancelled') {
           const refundDetails = booking.calculateRefund('owner_unavailable');
           booking.cancellation = {
@@ -1383,109 +1389,5 @@ function generateDailyTrends(bookings, startDate, endDate) {
   return trends;
 }
 
-// @desc    Confirm payment for booking
-// @route   PUT /api/bookings/:id/confirm-payment
-// @access  Private
-router.put('/:id/confirm-payment', protect, async (req, res) => {
-  try {
-    const { transactionId, paymentMethod = 'phonepe', paymentProof } = req.body;
-
-    const booking = await Booking.findById(req.params.id)
-      .populate('parkingSpot', 'owner title');
-
-    if (!booking) {
-      return res.status(404).json({
-        success: false,
-        message: 'Booking not found'
-      });
-    }
-
-    // Check if user owns this booking
-    if (booking.user.toString() !== req.user.id) {
-      return res.status(403).json({
-        success: false,
-        message: 'Not authorized to update this booking'
-      });
-    }
-
-    // Check if payment is already confirmed
-    if (booking.payment.status === 'paid') {
-      return res.status(400).json({
-        success: false,
-        message: 'Payment already confirmed for this booking'
-      });
-    }
-
-    // Update payment details
-    booking.payment.status = 'paid';
-    booking.payment.method = paymentMethod;
-    booking.payment.transactionId = transactionId;
-    booking.payment.paidAt = new Date();
-
-    if (paymentProof) {
-      booking.payment.paymentProof = paymentProof;
-    }
-
-    // Confirm the booking
-    booking.status = 'confirmed';
-    booking.confirmedAt = new Date();
-
-    await booking.save();
-
-    // Create admin commission record
-    try {
-      const existingCommission = await AdminCommission.findOne({ booking: booking._id });
-
-      if (!existingCommission) {
-        const commissionData = {
-          booking: booking._id,
-          parkingSpot: booking.parkingSpot._id,
-          owner: booking.parkingSpot.owner,
-          bookingAmount: booking.pricing.totalAmount,
-          commissionRate: 0.15
-        };
-
-        const commission = new AdminCommission(commissionData);
-        await commission.save();
-        console.log('✅ Commission record created for booking:', booking.bookingId);
-      }
-    } catch (commissionError) {
-      console.error('⚠️ Error creating commission record:', commissionError);
-      // Don't fail the payment confirmation if commission creation fails
-    }
-
-    // Send notifications
-    try {
-      await createInAppNotification(
-        booking.parkingSpot.owner,
-        'New Booking Confirmed',
-        `Payment received for booking ${booking.bookingId} at ${booking.parkingSpot.title}`,
-        'booking',
-        booking._id
-      );
-    } catch (notificationError) {
-      console.error('⚠️ Error sending notification:', notificationError);
-    }
-
-    res.json({
-      success: true,
-      message: 'Payment confirmed successfully',
-      booking: {
-        id: booking._id,
-        bookingId: booking.bookingId,
-        status: booking.status,
-        payment: booking.payment
-      }
-    });
-
-  } catch (error) {
-    console.error('❌ Error confirming payment:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Server error while confirming payment',
-      error: error.message
-    });
-  }
-});
 
 module.exports = router;

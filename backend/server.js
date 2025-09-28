@@ -88,16 +88,12 @@ const authRoutes = require('./routes/auth');
 const userRoutes = require('./routes/users');
 const parkingRoutes = require('./routes/parking');
 const bookingRoutes = require('./routes/bookings');
-const ownerPaymentRoutes = require('./routes/ownerPayments');
 
 // Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/parking', parkingRoutes);
 app.use('/api/bookings', bookingRoutes);
-app.use('/api/payments', require('./routes/payments'));
-app.use('/api/webhooks', require('./routes/webhooks'));
-app.use('/api/owner/payments', ownerPaymentRoutes);
 
 // 404 handler - place this AFTER all other routes
 app.use((req, res) => {

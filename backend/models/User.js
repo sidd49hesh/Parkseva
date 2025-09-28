@@ -100,6 +100,17 @@ const userSchema = new mongoose.Schema({
     isVerified: {
       type: Boolean,
       default: false
+    },
+    contactInfo: {
+      whatsapp: String,
+      alternatePhone: String,
+      preferredContactMethod: {
+        type: String,
+        enum: ['phone', 'email', 'whatsapp'],
+        default: 'phone'
+      },
+      availabilityHours: String,
+      emergencyContact: String
     }
   },
 

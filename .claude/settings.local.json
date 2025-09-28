@@ -14,7 +14,13 @@
       "Bash(npm run build:*)",
       "Bash(set PORT=5000)",
       "Bash(cmd /c:*)",
-      "Bash(set PORT=3005)"
+      "Bash(set PORT=3005)",
+      "Bash(PORT=3001 npm start)",
+      "Bash(PORT=5000 node server.js)",
+      "Bash(PORT=3002 npm start)",
+      "Bash(tasklist:*)",
+      "Bash(npm uninstall:*)",
+      "Bash(dir C:Userssidd4parksevabackendmodelsPayment.js)"
     ],
     "deny": [],
     "ask": []

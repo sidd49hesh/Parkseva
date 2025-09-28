@@ -293,32 +293,6 @@ const parkingSpotSchema = new mongoose.Schema({
     }
   },
 
-  // PhonePe Payment Details
-  paymentDetails: {
-    phonepeNumber: {
-      type: String,
-      match: [/^[6-9]\d{9}$/, 'Please provide a valid PhonePe mobile number']
-    },
-    upiId: {
-      type: String,
-      match: [/^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/, 'Please provide a valid UPI ID']
-    },
-    qrCodeImage: {
-      url: String,
-      publicId: String
-    },
-    preferredMethod: {
-      type: String,
-      enum: ['phonepe', 'upi', 'qr_code'],
-      default: 'phonepe'
-    },
-    merchantName: {
-      type: String,
-      default: function() {
-        return this.owner?.name || 'Parking Owner';
-      }
-    }
-  },
   
   instructions: {
     checkIn: String,
@@ -391,8 +365,13 @@ parkingSpotSchema.virtual('totalSpots').get(function() {
 
 // Pre-save middleware to generate slug
 parkingSpotSchema.pre('save', function(next) {
-  if (this.isModified('title') && !this.seo.slug) {
-    this.seo.slug = this.title.toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-');
+  if (this.isModified('title')) {
+    if (!this.seo) {
+      this.seo = {};
+    }
+    if (!this.seo.slug) {
+      this.seo.slug = this.title.toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-');
+    }
   }
   next();
 });

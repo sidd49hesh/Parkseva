@@ -12,8 +12,11 @@ import SearchPage from './pages/SearchPage';
 import AuthPage from './pages/AuthPage';
 import DashboardPage from './pages/DashboardPage';
 import OwnerDashboard from './pages/OwnerDashboard';
-import OwnerPaymentSettings from './pages/OwnerPaymentSettings';
-import QRTestPage from './components/QRTestPage';
+import BookingDetailPage from './pages/BookingDetailPage';
+import MyBookingsPage from './pages/MyBookingsPage';
+import UserProfile from './pages/UserProfile';
+import OwnerProfile from './pages/OwnerProfile';
+import LocationPickerTest from './components/LocationPickerTest';
 
 // Navigation component
 function Navigation() {
@@ -97,23 +100,6 @@ function Navigation() {
                 MY PARKING BUSINESS
               </Link>
 
-              <Link to="/owner/payment-settings" style={{
-                color: '#333',
-                textDecoration: 'none',
-                fontWeight: '600',
-                fontSize: '14px',
-                textTransform: 'uppercase',
-                letterSpacing: '0.5px',
-                transition: 'all 0.3s ease'
-              }}
-              onMouseOver={(e) => {
-                e.target.style.color = '#2c5aa0';
-              }}
-              onMouseOut={(e) => {
-                e.target.style.color = '#333';
-              }}>
-                💳 PAYMENT SETTINGS
-              </Link>
             </>
           ) : (
             // User/Guest Navigation
@@ -157,9 +143,28 @@ function Navigation() {
                   MY BOOKINGS
                 </Link>
               )}
-              
-              <div style={{ 
-                color: '#666', 
+
+              {/* Profile Link */}
+              <Link to={user?.role === 'owner' ? '/owner-profile' : '/profile'} style={{
+                color: '#333',
+                textDecoration: 'none',
+                fontWeight: '600',
+                fontSize: '14px',
+                textTransform: 'uppercase',
+                letterSpacing: '0.5px',
+                transition: 'all 0.3s ease'
+              }}
+              onMouseOver={(e) => {
+                e.target.style.color = '#2c5aa0';
+              }}
+              onMouseOut={(e) => {
+                e.target.style.color = '#333';
+              }}>
+                👤 PROFILE
+              </Link>
+
+              <div style={{
+                color: '#666',
                 fontSize: '14px',
                 background: '#f8f9fa',
                 padding: '8px 15px',
@@ -232,10 +237,13 @@ function App() {
           <Route path="/search" element={<SearchPage />} />
           <Route path="/auth" element={<AuthPage />} />
           <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/my-bookings" element={<MyBookingsPage />} />
+          <Route path="/profile" element={<UserProfile />} />
           <Route path="/owner-dashboard" element={<OwnerDashboard />} />
-          <Route path="/owner/payment-settings" element={<OwnerPaymentSettings />} />
+          <Route path="/owner-profile" element={<OwnerProfile />} />
+          <Route path="/booking/:id" element={<BookingDetailPage />} />
           <Route path="/test" element={<ApiTest />} />
-          <Route path="/qr-test" element={<QRTestPage />} />
+          <Route path="/location-test" element={<LocationPickerTest />} />
         </Routes>
       </div>
     </Router>
